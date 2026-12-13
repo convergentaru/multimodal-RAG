@@ -19,23 +19,8 @@ def connect_db(db_path: str | Path) -> sqlite3.Connection:
     return conn
 
 
-def connect_db_readonly(db_path: str | Path) -> sqlite3.Connection:
-    """Open an existing corpus without schema initialization or write access."""
-    from urllib.parse import quote
-
-    path = Path(db_path).expanduser().resolve()
-    if not path.is_file():
-        raise FileNotFoundError(path)
-    uri = f"file:{quote(path.as_posix(), safe='/')}?mode=ro"
-    conn = sqlite3.connect(uri, uri=True, timeout=30)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA query_only = ON")
-    conn.execute("PRAGMA busy_timeout = 30000")
-    return conn
-
-
 def init_db(conn: sqlite3.Connection) -> None:
-    """Create the database schema. One DB file is intended for one corpus."""
+    """Create the database schema. A DB file is intended for one corpus."""
     conn.executescript(
         """
         CREATE TABLE IF NOT EXISTS documents (
@@ -119,10 +104,34 @@ def corpus_status(conn: sqlite3.Connection, corpus_id: str) -> dict:
     errors = conn.execute(
         "SELECT COUNT(*) FROM ingestion_errors WHERE corpus_id = ?", (corpus_id,)
     ).fetchone()[0]
+    expected_pages = conn.execute(
+        "SELECT COALESCE(SUM(page_count),0) FROM documents WHERE corpus_id = ?", (corpus_id,)
+    ).fetchone()[0]
+    accounted_pages = conn.execute(
+        "SELECT COUNT(*) FROM pages p JOIN documents d USING(document_id) WHERE d.corpus_id = ?",
+        (corpus_id,),
+    ).fetchone()[0]
     return {
         "corpus_id": corpus_id,
         "documents": int(documents),
+        "expected_pages": int(expected_pages),
+        "accounted_pages": int(accounted_pages),
+        "unaccounted_pages": max(0, int(expected_pages) - int(accounted_pages)),
         "pages": {row["status"]: int(row["n"]) for row in pages},
         "indexed_chunks": int(chunks),
         "ingestion_errors": int(errors),
     }
+
+
+def connect_db_readonly(db_path: str | Path) -> sqlite3.Connection:
+    """Open an existing corpus without schema initialization or write access."""
+    path = Path(db_path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    from urllib.parse import quote
+    uri = f"file:{quote(path.as_posix(), safe='/')}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, timeout=30)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA query_only = ON")
+    conn.execute("PRAGMA busy_timeout = 30000")
+    return conn
