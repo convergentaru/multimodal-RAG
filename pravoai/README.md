@@ -14,20 +14,19 @@ PravoAI подключает проверяемый юридический по�
 В engine/ находится первая версия локального ingestion/retrieval:
 
 - SHA-256, дедупликация одинаковых файлов, сохранение метаданных источника;
-- постраничный PDF text extraction;
-- OCR страниц со слабым/отсутствующим текстовым слоем через Tesseract;
+- постраничный PDF text extraction и OCR слабых/сканированных страниц через Tesseract;
+- отдельная SQLite-транзакция после каждой страницы и автоматическое возобновление после прерывания;
 - статусы native_text_ok, ocr_required, ocr_done_review, low_quality, failed;
 - SQLite + FTS5 для точного поиска номеров, дат, имён и терминов;
 - optional embeddings BGE-M3 + Reciprocal Rank Fusion для семантического и лексического поиска;
-- точные номера страниц в каждом поисковом результате;
-- page-level JSON progress и отдельная SQLite-транзакция после каждой страницы;
-- автоматическое возобновление после прерывания: готовые страницы пропускаются, пропущенные и ошибочные — дозапускаются;
+- точные номера страниц в результатах;
 - отчёт точных пропущенных страниц, ошибок документов и баланса ожидаемых/учтённых страниц;
-- read-only MCP facade: search_local_corpus, get_corpus_status, get_processing_issues.
+- read-only MCP facade: search_local_corpus, get_corpus_status, get_processing_issues;
+- графическое окно индексации с прогрессом файлов/страниц и автоматическим JSON-отчётом.
 
 ## Быстрый старт
 
-См. ENGINE_USAGE.md. Пример структуры локальных данных — docs/PRIVATE_DATA_LAYOUT.md. Шаблон подключения Hermes — docs/HERMES_MCP_EXAMPLE.yaml.
+См. ENGINE_USAGE.md и GUI_USAGE.md. Пример структуры локальных данных — docs/PRIVATE_DATA_LAYOUT.md. Шаблон подключения Hermes — docs/HERMES_MCP_EXAMPLE.yaml.
 
 Сначала устанавливается лёгкий движок без sentence-transformers; затем optional vector dependencies — только после оценки доступной RAM/VRAM. Без embedding-модели работает FTS5.
 
@@ -43,4 +42,4 @@ PravoAI подключает проверяемый юридический по�
 
 ## Текущее состояние
 
-Движок и тесты добавлены в отдельную ветку pravoai/electronic-lawyer-mvp репозитория convergentaru/multimodal-RAG. Локально в рабочем контейнере пройдены 9 тестов, включая прерывание трёхстраничного PDF после фиксации первой страницы и успешное продолжение со второй. Установка на пользовательскую Ubuntu, BGE-M3 и MCP runtime в реальном Hermes пока не подтверждены. См. TEST_REPORT.md и ROADMAP.md.
+Движок и тесты добавлены в отдельную ветку pravoai/electronic-lawyer-mvp репозитория convergentaru/multimodal-RAG. Локально в рабочем контейнере пройдены 9 тестов, включая прерывание трёхстраничного PDF после фиксации первой страницы и успешное продолжение со второй. Импорт графического модуля проверен. Установка на пользовательскую Ubuntu, BGE-M3 и MCP runtime в реальном Hermes пока не подтверждены. См. TEST_REPORT.md и ROADMAP.md.
