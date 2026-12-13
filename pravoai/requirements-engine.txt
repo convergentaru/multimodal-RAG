@@ -1,0 +1,5 @@
+PyMuPDF>=1.25
+pytesseract>=0.3.13
+Pillow>=10
+beautifulsoup4>=4.12
+numpy>=1.26
