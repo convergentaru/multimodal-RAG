@@ -1,0 +1,22 @@
+# Local data and private corpora must never be committed.
+data/
+private-data/
+case-corpus/
+law-corpus/
+models/
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+.env
+.env.*
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+*.webp
