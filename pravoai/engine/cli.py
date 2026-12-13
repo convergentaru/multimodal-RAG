@@ -50,16 +50,29 @@ def main(argv: list[str] | None = None) -> int:
                 "SELECT source_path,error_message,occurred_at FROM ingestion_errors WHERE corpus_id=? ORDER BY id DESC",
                 (args.corpus,),
             ).fetchall()
+            documents = conn.execute(
+                "SELECT document_id,filename,title,page_count FROM documents WHERE corpus_id=? ORDER BY filename",
+                (args.corpus,),
+            ).fetchall()
+            missing_pages = []
+            for document in documents:
+                present = {row[0] for row in conn.execute(
+                    "SELECT page_no FROM pages WHERE document_id=?", (document["document_id"],)
+                ).fetchall()}
+                missing = [page_no for page_no in range(1, int(document["page_count"]) + 1) if page_no not in present]
+                if missing:
+                    missing_pages.append({"filename": document["filename"], "title": document["title"], "missing_page_numbers": missing})
             payload = {
                 "summary": corpus_status(conn, args.corpus),
                 "pages": [dict(row) for row in rows],
                 "problem_pages": [dict(row) for row in rows if row["status"] in {"ocr_required", "low_quality", "failed"}],
                 "document_errors": [dict(row) for row in errors],
+                "missing_pages": missing_pages,
             }
             target = args.output.expanduser().resolve()
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-            print(json.dumps({"report": str(target), "pages": len(payload["pages"]), "problem_pages": len(payload["problem_pages"]), "document_errors": len(payload["document_errors"]), "summary": payload["summary"]}, ensure_ascii=False, indent=2))
+            print(json.dumps({"report": str(target), "pages": len(payload["pages"]), "problem_pages": len(payload["problem_pages"]), "missing_documents": len(payload["missing_pages"]), "document_errors": len(payload["document_errors"]), "summary": payload["summary"]}, ensure_ascii=False, indent=2))
             return 0
         vector = load_query_vector(args.embedding_model, args.question) if args.embedding_model else None
         results = search(conn, args.question, args.corpus, top_k=args.top_k, query_vector=vector)
