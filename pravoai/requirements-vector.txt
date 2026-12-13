@@ -1,0 +1,3 @@
+# Optional semantic search layer. Install only after testing RAM/VRAM usage.
+-r requirements-engine.txt
+sentence-transformers>=3.4
