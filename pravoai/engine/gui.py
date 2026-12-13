@@ -174,6 +174,11 @@ class IngestionWindow:
         if not self.ocr_var.get():
             command.append("--no-ocr")
         if self.force_var.get():
+            if not messagebox.askyesno(
+                "Полная переиндексация",
+                "Существующие распознанные страницы и поисковые фрагменты этого документа будут удалены из SQLite и созданы заново. Оригиналы PDF не изменяются. Продолжить?",
+            ):
+                return
             command.append("--force")
         if self.embedding_var.get().strip():
             command.extend(["--embedding-model", str(Path(self.embedding_var.get()).expanduser())])
