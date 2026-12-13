@@ -1,0 +1,21 @@
+# Add each entry below under the existing mcp_servers: key in ~/.hermes/config.yaml.
+# Back up the original file first. Do not overwrite the complete Hermes config.
+# Use absolute paths. Separate LAW and CASE use separate databases and server entries.
+mcp_servers:
+  pravoai_law:
+    command: "/ABSOLUTE/PATH/TO/pravoai/.venv/bin/python"
+    args: ["-m", "pravoai.engine.mcp_server"]
+    env:
+      PYTHONPATH: "/ABSOLUTE/PATH/TO/project-root"
+      PRAVOAI_CORPUS_DB: "/ABSOLUTE/PATH/TO/private-data/law.sqlite3"
+      PRAVOAI_CORPUS_ID: "law"
+
+  # Uncomment only after the private CASE corpus has been ingested locally.
+  # This server must use a separate SQLite file and a separate originals directory.
+  # pravoai_case_01:
+  #   command: "/ABSOLUTE/PATH/TO/pravoai/.venv/bin/python"
+  #   args: ["-m", "pravoai.engine.mcp_server"]
+  #   env:
+  #     PYTHONPATH: "/ABSOLUTE/PATH/TO/project-root"
+  #     PRAVOAI_CORPUS_DB: "/ABSOLUTE/PATH/TO/private-data/case-01.sqlite3"
+  #     PRAVOAI_CORPUS_ID: "case-01"
