@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import fitz
@@ -44,7 +45,7 @@ def test_page_index_and_fts_citation(tmp_path: Path):
         assert [row["page_no"] for row in rows] == [1, 2]
         assert rows[0]["status"] == "native_text_ok"
         assert rows[1]["status"] == "ocr_required"
-        hits = lexical_search(conn, "159 fraud", "case-demo")
+        hits = lexical_search(conn, "159 мошенничестве", "case-demo")
         assert hits
         assert hits[0]["page_start"] == 1
         status = corpus_status(conn, "case-demo")
@@ -58,18 +59,19 @@ def test_corpus_filter_is_enforced(tmp_path: Path):
     source_dir = tmp_path / "docs"
     source_dir.mkdir()
     txt = source_dir / "law.md"
-    txt.write_text("# Criminal Code\\n\\nArticle 159. Fraud. Text of the rule for testing search.", encoding="utf-8")
+    txt.write_text("# УК РФ\n\nСтатья 159. Мошенничество. Текст нормы для проверки поиска.", encoding="utf-8")
     db_path = tmp_path / "separate.sqlite3"
     ingest_file(txt, db_path=db_path, corpus_id="law", root_dir=source_dir, use_ocr=False)
     conn = connect_db(db_path)
     try:
-        assert search(conn, "159 fraud", "law")
-        assert search(conn, "159 fraud", "another-case") == []
+        assert search(conn, "159 мошенничество", "law")
+        assert search(conn, "159 мошенничество", "another-case") == []
     finally:
         conn.close()
 
 
 def test_ocr_extracts_image_only_pdf_page(tmp_path: Path):
+    import io
     import importlib.util
     import pytest
 
@@ -80,7 +82,6 @@ def test_ocr_extracts_image_only_pdf_page(tmp_path: Path):
     if "eng" not in pytesseract.get_languages(config=""):
         pytest.skip("Tesseract eng language data is not installed")
 
-    import io
     image = Image.new("RGB", (1400, 600), "white")
     ImageDraw.Draw(image).text((80, 100), "Evidence page number 42 says payment was made.", fill="black")
     buffer = io.BytesIO()
@@ -100,7 +101,6 @@ def test_ocr_extracts_image_only_pdf_page(tmp_path: Path):
 
 
 def test_read_only_mcp_facade_returns_page_citations(tmp_path: Path, monkeypatch):
-    import json
     from pravoai.engine import mcp_server
 
     source_dir = tmp_path / "private-case"
@@ -113,12 +113,12 @@ def test_read_only_mcp_facade_returns_page_citations(tmp_path: Path, monkeypatch
     monkeypatch.setattr(mcp_server, "DB_PATH", db_path)
     monkeypatch.setattr(mcp_server, "CORPUS_ID", "case-01")
     monkeypatch.setattr(mcp_server, "EMBEDDING_MODEL", "")
-    payload = json.loads(mcp_server.tool_search("witness payment", 5))
+    payload = __import__("json").loads(mcp_server.tool_search("witness payment", 5))
     assert payload["corpus_id"] == "case-01"
     assert payload["results"]
     assert payload["results"][0]["page_start"] == 1
     assert payload["results"][0]["filename"] == "statement.txt"
-    status = json.loads(mcp_server.tool_status())
+    status = __import__("json").loads(mcp_server.tool_status())
     assert status["pages"]["native_text_ok"] == 1
 
 
@@ -138,7 +138,6 @@ def test_database_rejects_mixing_corpus_ids(tmp_path: Path):
 
 
 def test_mcp_database_connection_is_read_only(tmp_path: Path):
-    import sqlite3
     import pytest
 
     source_dir = tmp_path / "docs"
@@ -155,3 +154,42 @@ def test_mcp_database_connection_is_read_only(tmp_path: Path):
             conn.execute("DELETE FROM documents")
     finally:
         conn.close()
+
+
+def test_interrupted_pdf_ingestion_resumes_from_last_committed_page(tmp_path: Path):
+    import pytest
+
+    source_dir = tmp_path / "incoming"
+    source_dir.mkdir()
+    pdf_path = source_dir / "three-pages.pdf"
+    pdf = fitz.open()
+    for number in range(1, 4):
+        page = pdf.new_page()
+        page.insert_text((72, 72), f"Page {number} contains a complete searchable legal record and source statement.", fontsize=12)
+    pdf.save(pdf_path)
+    pdf.close()
+    db_path = tmp_path / "case.sqlite3"
+
+    def stop_after_first_page(page, current, total):
+        if current == 1:
+            raise RuntimeError("simulated interruption after committed page one")
+
+    with pytest.raises(RuntimeError, match="simulated interruption"):
+        ingest_file(pdf_path, db_path=db_path, corpus_id="case-01", root_dir=source_dir, use_ocr=False, progress_cb=stop_after_first_page)
+
+    conn = connect_db(db_path)
+    try:
+        rows = conn.execute("SELECT page_no FROM pages ORDER BY page_no").fetchall()
+        assert [row["page_no"] for row in rows] == [1]
+        partial = corpus_status(conn, "case-01")
+        assert partial["expected_pages"] == 3
+        assert partial["accounted_pages"] == 1
+        assert partial["unaccounted_pages"] == 2
+    finally:
+        conn.close()
+
+    result = ingest_file(pdf_path, db_path=db_path, corpus_id="case-01", root_dir=source_dir, use_ocr=False)
+    assert result["status"] == "resumed"
+    assert result["processed_this_run"] == 2
+    assert result["missing_pages"] == []
+    assert result["page_statuses"]["native_text_ok"] == 3
